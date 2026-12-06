@@ -17,6 +17,7 @@ NAME="libretranslate"
 WEB_PORT=5080
 WEB_NAME="translation-web"
 APP_DIR="/Applications"
+APP_DIR_EXPLICIT=0
 PREFIX="$HOME/translation-tools"
 DOCKER_APP="/Applications/Docker.app" # where Docker's own installer puts it
 ASK=1
@@ -38,8 +39,8 @@ Usage: ./install.sh [options]
   --web-port N     Local port for the translation page (default: $WEB_PORT)
   --web-name NAME  Docker container name for the page (default: $WEB_NAME)
   --app-dir DIR    Where Ollama.app and the Hoshi Offline Translation app go
-                   (default: $APP_DIR; the Hoshi app goes in ~/Applications
-                   when this one can't be written to)
+                   (default: /Applications, with ~/Applications available for
+                   accounts that cannot install there)
   --prefix DIR     Where translate.sh goes (default: $PREFIX)
   --skip-verify    Don't check the bundle's checksums first
   --no-space-check Install even if the disk looks too full for it
@@ -77,7 +78,7 @@ while [ $# -gt 0 ]; do
     --name) NAME="${2:?}"; shift 2 ;;
     --web-port) WEB_PORT="${2:?}"; shift 2 ;;
     --web-name) WEB_NAME="${2:?}"; shift 2 ;;
-    --app-dir) APP_DIR="${2:?}"; shift 2 ;;
+    --app-dir) APP_DIR="${2:?}"; APP_DIR_EXPLICIT=1; shift 2 ;;
     --prefix) PREFIX="${2:?}"; shift 2 ;;
     --skip-verify) DO_VERIFY=0; shift ;;
     --no-space-check) DO_SPACE=0; shift ;;
@@ -213,6 +214,23 @@ if [ "$DO_OLLAMA" = 1 ] && [ "$OS_MAJOR" -lt 14 ]; then
   die "Ollama needs macOS 14 (Sonoma) or newer; this Mac has $OS_VERSION. Re-run with --no-ollama to install LibreTranslate only."
 fi
 note "macOS $OS_VERSION is new enough"
+
+# Prefer an existing app. For a fresh default install, select a writable
+# destination before verifying gigabytes of files or loading a Docker image.
+if [ "$DO_OLLAMA" = 1 ]; then
+  if [ "$APP_DIR_EXPLICIT" = 0 ]; then
+    if [ "$OLD_OLLAMA_APP" = "$HOME/Applications/Ollama.app" ] && [ -d "$OLD_OLLAMA_APP" ]; then
+      APP_DIR="$HOME/Applications"
+    elif [ ! -d "$APP_DIR/Ollama.app" ] && { [ -d "$HOME/Applications/Ollama.app" ] || [ ! -w "$APP_DIR" ]; }; then
+      APP_DIR="$HOME/Applications"
+    fi
+  fi
+  if [ ! -d "$APP_DIR/Ollama.app" ]; then
+    mkdir -p "$APP_DIR" && [ -w "$APP_DIR" ] && [ -x "$APP_DIR" ] \
+      || die "cannot install Ollama in $APP_DIR. Choose a writable folder with --app-dir."
+  fi
+  note "Ollama location: $APP_DIR/Ollama.app"
+fi
 
 DOCKER_UP=0
 NEED_DOCKER_DESKTOP=0

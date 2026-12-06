@@ -9,6 +9,10 @@ const TEXT_TYPES = ["txt", "text", "md", "markdown"];
 let config = null;
 let doc = null; // what /api/inspect said about the chosen document
 let polling = null;
+let inputRevision = 0;
+let inspectTimer;
+let selectedFile = null;
+let inspectedText = null;
 
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props || {});
@@ -95,10 +99,13 @@ async function start() {
 
 // ---------------------------------------------------------- choosing a document
 function selectTab(text) {
+  if (($("tab-text").getAttribute("aria-selected") === "true") === text) return;
   $("tab-file").setAttribute("aria-selected", String(!text));
   $("tab-text").setAttribute("aria-selected", String(text));
   show("by-file", !text);
   show("by-text", text);
+  if (text) readText();
+  else readInput(selectedFile && { file: selectedFile });
 }
 $("tab-file").onclick = () => selectTab(false);
 $("tab-text").onclick = () => selectTab(true);
@@ -125,28 +132,51 @@ function wireCopy(buttonId, getText) {
 wireCopy("folder-copy", () => config.folder);
 wireCopy("help-folder-copy", () => config.folder);
 
-$("file").onchange = () => { if ($("file").files[0]) inspect({ file: $("file").files[0] }); };
-$("use-text").onclick = () => inspect({ text: $("text").value });
+function readFile(file) {
+  selectedFile = file;
+  readInput(file && { file });
+}
+function readText() {
+  const text = $("text").value;
+  readInput(text.trim() ? { text } : null, 400);
+}
+$("file").onchange = () => readFile($("file").files[0]);
+$("text").oninput = readText;
 const drop = $("drop");
 for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add("over"); });
 for (const type of ["dragleave", "drop"]) drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.remove("over"); });
-drop.addEventListener("drop", (e) => { if (e.dataTransfer.files[0]) inspect({ file: e.dataTransfer.files[0] }); });
+drop.addEventListener("drop", (e) => { if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
 
-async function inspect(what) {
+function readInput(what, delay = 0) {
+  // An edit immediately retires the previous upload, including pending responses.
+  const revision = ++inputRevision;
+  clearTimeout(inspectTimer);
+  clearTimeout(polling);
+  doc = null;
+  inspectedText = null;
+  $("go").disabled = true;
+  for (const id of ["choose", "go-error", "pick-error", "progress", "result", "summary"]) show(id, false);
+  if (!what) return;
+  show("summary", true);
+  $("summary").textContent = "Reading the input…";
+  inspectTimer = setTimeout(() => inspect(what, revision), delay);
+}
+
+async function inspect(what, revision) {
   const form = new FormData();
   if (what.file) form.append("file", what.file);
   if (what.text != null) form.append("text", what.text);
   if (what.upload) form.append("upload", what.upload);
   if (what.encoding) form.append("encoding", what.encoding);
-  show("pick-error", false);
-  show("result", false);
-  show("progress", false);
-  $("summary").hidden = false;
-  $("summary").textContent = "Reading the document…";
   try {
-    doc = await api("/api/inspect", { method: "POST", body: form });
+    await configReady;
+    if (revision !== inputRevision) return;
+    const inspected = await api("/api/inspect", { method: "POST", body: form });
+    if (revision !== inputRevision) return;
+    doc = inspected;
+    inspectedText = what.text ?? null;
   } catch (err) {
-    doc = null;
+    if (revision !== inputRevision) return;
     show("summary", false);
     show("choose", false);
     $("pick-error").textContent = err.message;
@@ -172,6 +202,7 @@ function renderSummary() {
 }
 
 function renderChoices() {
+  $("libre-outcome").textContent = doc.pasted ? "Get a quick translation" : "Keep the document layout";
   const able = { gemma: config.gemma.ok && doc.gemma.ok, libre: config.libre.ok && doc.libre.ok };
   const why = {
     gemma: !config.gemma.ok ? (config.gemma.error || "TranslateGemma isn't available.") : (doc.gemma.error || ""),
@@ -265,12 +296,19 @@ function renderAdvice() {
 for (const radio of document.querySelectorAll("input[name=engine]")) radio.onchange = renderLanguages;
 $("source").onchange = renderAdvice;
 $("model").onchange = () => { saveModel($("model").value); renderAdvice(); };
-$("encoding").onchange = () => inspect({ upload: doc.upload, encoding: $("encoding").value });
+$("encoding").onchange = () => readInput({ upload: doc.upload, encoding: $("encoding").value });
 
 // ----------------------------------------------------------------- translating
 $("go").onclick = () => translate(false);
 
 async function translate(force, withEngine) {
+  if (!doc) return;
+  if (doc.pasted && inspectedText !== $("text").value) {
+    readText();
+    return;
+  }
+  const revision = inputRevision;
+  $("go").disabled = true;
   show("go-error", false);
   const ask = {
     upload: doc.upload,
@@ -285,19 +323,24 @@ async function translate(force, withEngine) {
   try {
     job = await api("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ask) });
   } catch (err) {
+    if (revision !== inputRevision) return;
+    $("go").disabled = false;
     $("go-error").textContent = err.message;
     show("go-error", true);
     return;
   }
+  if (revision !== inputRevision) return;
+  $("go").disabled = false;
   show("choose", false);
   show("result", false);
   show("progress", true);
   $("cancel").disabled = false;
   $("cancel").onclick = async () => { $("cancel").disabled = true; await api(`/api/jobs/${job.id}/cancel`, { method: "POST" }).catch(() => {}); };
-  follow(job);
+  follow(job, revision);
 }
 
-function follow(job) {
+function follow(job, revision) {
+  if (revision !== inputRevision) return;
   clearTimeout(polling);
   renderProgress(job);
   if (["done", "failed", "cancelled"].includes(job.state)) {
@@ -316,8 +359,9 @@ function follow(job) {
   }
   polling = setTimeout(async () => {
     try {
-      follow(await api(`/api/jobs/${job.id}`));
+      follow(await api(`/api/jobs/${job.id}`), revision);
     } catch (err) {
+      if (revision !== inputRevision) return;
       show("progress", false);
       show("choose", true);
       $("go-error").textContent = err.message;
@@ -439,8 +483,9 @@ function renderResult(result, job) {
     actions.append(el("button", { type: "button", onclick: () => { show("result", false); show("choose", true); } }, "Change the settings"));
   }
   actions.append(el("button", { type: "button", onclick: () => {
-    doc = null; $("file").value = ""; $("text").value = "";
-    for (const id of ["result", "choose", "summary"]) show(id, false);
+    $("file").value = ""; $("text").value = "";
+    selectedFile = null;
+    readInput(null);
     $("pick").scrollIntoView({ behavior: "smooth" });
   } }, "Translate something else"));
   parts.push(actions);
@@ -466,7 +511,8 @@ async function loadHistory() {
   show("history", past.translations.length > 0);
 }
 
-start().catch((err) => {
+const configReady = start();
+configReady.catch((err) => {
   $("pick-error").textContent = err.message;
   show("pick-error", true);
 });

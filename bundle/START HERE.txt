@@ -1,0 +1,31 @@
+HOSHI OFFLINE TRANSLATION
+
+1. Install from this USB drive
+
+   Open the bundle folder on the drive. Double-click the installer for
+   your computer. Allow about 15 to 30 minutes and keep the drive plugged
+   in until setup finishes and the translation page opens in your browser.
+
+   Apple Silicon Mac    Install.command
+   Windows PC           install.cmd
+
+   On a Mac, installing Docker Desktop for the first time needs an
+   administrator. On Windows, have Docker Desktop set up for Linux
+   containers before taking the PC offline. Setup starts Docker Desktop
+   if it is closed. Check its window if it asks you to accept an agreement.
+
+2. Try a translation
+
+   On the page, choose "A document" and open spanish.docx from the
+   test-files folder on the USB drive. Choose "Translate as plain text",
+   set From to Spanish and Into to English, then press Translate.
+   You can download the result or find it under Earlier translations on
+   the page. The result also shows the folder where your copy is saved.
+
+3. Open Hoshi again
+
+   After setup you can eject the drive. Next time, search for
+   "Hoshi Offline Translation" in Spotlight on Mac or Start on Windows.
+
+If setup stops, read the last lines in its window for the reason and the
+install log location. README.txt on this drive has the full instructions.

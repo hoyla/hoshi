@@ -4,11 +4,30 @@ Hoshi builds a single folder that installs two offline translation engines on
 an airgapped Apple Silicon Mac or Windows PC: no Homebrew, no pip, no winget, no
 network. 
 
-One bundle serves both kinds of machine, and every model is inside it.
+## If you have a prepared USB drive
 
-Windows PCs will need Docker Desktop. For Macs, the bundle includes a Docker Desktop installer. 
+1. Open the bundle folder on the drive. Double-click `Install.command` on
+   Mac or `install.cmd` on Windows. A Windows PC needs Docker Desktop set
+   up for Linux containers before it goes offline.
+2. When the translation page opens, try `test-files/spanish.docx` from
+   the drive. Choose **Translate as plain text**, select Spanish into
+   English and press **Translate**. The result shows where the file was saved.
+3. The next time, open **Hoshi Offline Translation** from Mac Applications
+   or the Windows Start menu. The same instructions travel on the drive in
+   [START HERE.txt](bundle/START%20HERE.txt).
 
-More than 50 languages are supported. 
+## If you prepare drives for other people
+
+Build and verify one package per release for the machines you support,
+then copy that finished folder to each drive. Use `--targets mac` for
+Apple Silicon or `--targets windows` for Intel/AMD PCs. Use the combined
+bundle for a mixed fleet or Windows on Arm. For another organisation, use
+a fresh output folder and `--no-docker-desktop`, and have the recipient
+arrange Docker Desktop before going offline. [Build instructions](#build-done-on-an-internet-connected-mac-to-create-the-installation-material)
+and [distribution terms](#credits-and-licences).
+
+Both translation engines and their models travel in the bundle. Together
+they cover more than 50 languages.
 
 <img alt="Screenshot 2026-11-19 at 14 12 24" src="https://github.com/user-attachments/assets/a7a1e69a-212d-43b8-9594-927f976bb1ea" />
 
@@ -251,6 +270,10 @@ Each is recorded in the installed `bundle.env` (`LAUNCHER_APP`,
 `START_MENU_SHORTCUT`), and a later install replaces it only where that record
 names it; one it didn't make is left, with a closing line saying so. `--no-app`
 (Mac) and `--no-shortcut` (Windows) leave it out.
+
+On Windows, setup and the Start-menu launcher look for Docker Desktop in
+both its per-user and all-users locations. If it is closed, setup opens
+it and waits for the engine before checking for Linux containers.
 
 On a Mac with no Docker, `install.sh` installs Docker Desktop from the bundle.
 It asks first, runs Docker's own installer with `sudo` (so it needs an
@@ -974,6 +997,12 @@ Build storage has been tested with temporary packages, a failed checksum pass,
 and a failed archive copy. A full-size rebuild under disk pressure and a
 direct build to a real exFAT drive, including Ollama's model pull, still need
 testing.
+
+The hands-on USB handoff still needs a first-time user on a disconnected
+Apple Silicon Mac and Windows PC. Test installation from the drive, the
+sample translation, locating its saved file and relaunching after reboot.
+The Mac fallback for Ollama on a managed account and both Docker Desktop
+installation locations on real Windows machines also need field testing.
 
 The Windows items can't be done from a Mac.
 

@@ -225,10 +225,10 @@ cat "$WORK/profile" >> "$UNFINISHED"
 printf 'BUNDLE_BUILT_UTC=%s\n' "$BUILT_UTC" > "$OUT/bundle.env"
 mkdir -p "$OUT/docker" "$OUT/ollama/models"
 # A resumed build can have an incomplete set of scripts from an earlier attempt.
-rm -f "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS" "$OUT/README.txt" "$OUT/languages.tsv" \
+rm -f "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS" "$OUT/README.txt" "$OUT/START HERE.txt" "$OUT/languages.tsv" \
   "$OUT/LICENSE.txt" "$OUT/NOTICE.txt" "$OUT"/install.* "$OUT"/install-web.* "$OUT"/translate.* \
   "$OUT/Install.command" "$OUT/Start Translation.command" "$OUT/Start Translation.cmd" \
-  "$OUT/start-translation.ps1" "$OUT/Hoshi Offline Translation.applescript"
+  "$OUT/start-translation.ps1" "$OUT/find-docker-desktop.ps1" "$OUT/Hoshi Offline Translation.applescript"
 rm -rf "$OUT/test-files" "$OUT/licences" "$OUT/web" "$OUT/icons"
 mkdir "$OUT/licences"
 
@@ -550,7 +550,7 @@ SERVE_PID=""
 
 # ------------------------------------------------------- payload and manifest
 say "Writing installers, manifest and checksums"
-cp "$SRC/bundle/languages.tsv" "$SRC/bundle/README.txt" "$OUT/"
+cp "$SRC/bundle/languages.tsv" "$SRC/bundle/README.txt" "$SRC/bundle/START HERE.txt" "$OUT/"
 cp -R "$SRC/bundle/test-files" "$OUT/"
 cp "$SRC/LICENSE" "$OUT/LICENSE.txt"
 cp "$SRC/NOTICE" "$OUT/NOTICE.txt"
@@ -570,7 +570,7 @@ if [ "$WANT_MAC" = 1 ]; then
   INSTALLS_ON="Apple Silicon Macs (double-click Install.command, which runs install.sh)"
 fi
 if [ "$WANT_WINDOWS" = 1 ]; then
-  cp "$SRC/bundle/install.ps1" "$SRC/bundle/translate.ps1" "$SRC/bundle/start-translation.ps1" "$OUT/"
+  cp "$SRC/bundle/install.ps1" "$SRC/bundle/translate.ps1" "$SRC/bundle/start-translation.ps1" "$SRC/bundle/find-docker-desktop.ps1" "$OUT/"
   # Command Prompt misreads batch files whose lines end the Unix way.
   for f in install.cmd translate.cmd "Start Translation.cmd"; do
     perl -pe 's/\r?\n\z/\r\n/' "$SRC/bundle/$f" > "$OUT/$f"
@@ -712,15 +712,9 @@ python3 "$WORK/build_storage.py" finish "$HERE" "$WORK"
 say "Bundle ready: $OUT ($(du -sh "$OUT" | awk '{print $1}'))"
 cat <<EOF
 
-Copy the whole folder to the airgapped machine on a drive formatted as exFAT,
-which Macs and Windows PCs both read (FAT32 cannot hold files over 4 GB). Then:
-
-  on a Mac        double-click Install.command (or run ./install.sh in Terminal)
-  on Windows      double-click install.cmd
-
-Each ends by opening the translation page.
-
-README.txt inside the folder has the full instructions.
+Copy the bundle folder to an exFAT drive and give it to the person installing
+Hoshi. They can open START HERE.txt and run the installer directly from the
+drive. README.txt contains the full instructions.
 EOF
 
 # Left by an earlier build into this folder with other versions or targets.
