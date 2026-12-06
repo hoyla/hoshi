@@ -1,6 +1,8 @@
 HOSHI OFFLINE TRANSLATION
 =========================
 
+For the first install, open START HERE.txt on the USB drive.
+
 Two translation engines that run entirely on one computer, a Mac or a
 Windows PC. Nothing leaves the machine and nothing here needs a network.
 Everything they need, language models included, is in this folder.
@@ -114,9 +116,10 @@ A Terminal window opens and reports each step. First it checks the Mac: the
 macOS version, that the two ports it uses are free, that there is enough
 free disk space, and how much memory there is. If one of these will not do,
 it says so now, in a minute, and not half an hour in. Then it checks the
-files, loads LibreTranslate into Docker, copies Ollama.app into
-/Applications and the models into ~/.ollama/models, and puts the
-translate.sh helper and some test files in ~/translation-tools. It makes an
+files, loads LibreTranslate into Docker and installs Ollama.app in Applications.
+If your account cannot install a new app there, it uses the Applications
+folder in your home folder. It copies the models into ~/.ollama/models and puts
+the translate.sh helper and sample files in ~/translation-tools. It makes an
 app called Hoshi Offline Translation in Applications (in the Applications
 folder in your home folder, if your account cannot write to the main one).
 It starts the translation page, runs a test translation through each
@@ -170,11 +173,11 @@ nothing else.
 
 INSTALLING ON WINDOWS
 ---------------------
-  1. Start Docker Desktop and wait until it says it is running. If it asks
-     you to sign in or to update, skip both.
-  2. Open this folder in File Explorer and double-click install.cmd.
-     (Depending on your settings it may show as just "install", of type
-     "Windows Command Script".)
+Open this folder on the USB drive in File Explorer and double-click
+install.cmd (it may show as "install", of type "Windows Command Script").
+Docker Desktop must already be set up for Linux containers. The installer
+opens it if it is closed and waits for it to start. Check the Docker window
+for any first-run prompt. You can skip signing in or updating.
 
 A black window opens and reports each step. First it checks the PC: that the
 two ports it uses are free, that there is enough free disk space, and how

@@ -58,7 +58,7 @@ class BundleFixture:
                 del self.environment[name]
         for name in ("install.sh", "install.ps1", "install.cmd", "install-web.sh", "install-web.ps1",
                      "install-web.cmd", "languages.tsv", "Install.command", "Start Translation.command",
-                     "Start Translation.cmd", "start-translation.ps1", "Hoshi Offline Translation.applescript",
+                     "Start Translation.cmd", "start-translation.ps1", "find-docker-desktop.ps1", "Hoshi Offline Translation.applescript",
                      "icons/hoshi.icns", "icons/hoshi.ico"):
             data = (ROOT / "bundle" / name).read_bytes()
             if name.endswith(".cmd"):
@@ -169,7 +169,8 @@ class BundleBuildTests(unittest.TestCase):
     def test_build_copies_the_launchers_it_ships(self):
         build = (ROOT / "build-bundle.sh").read_text()
         for name in ("Install.command", "Start Translation.command", "Start Translation.cmd",
-                     "start-translation.ps1", "Hoshi Offline Translation.applescript", "icons/hoshi.icns",
+                     "start-translation.ps1", "find-docker-desktop.ps1", "START HERE.txt",
+                     "Hoshi Offline Translation.applescript", "icons/hoshi.icns",
                      "icons/hoshi.ico"):
             with self.subTest(name=name):
                 self.assertTrue((ROOT / "bundle" / name).is_file())
@@ -584,6 +585,36 @@ class MacInstallerTests(MacFixture, InstallerCases, unittest.TestCase):
         self.assertIn(f"LAUNCHER_APP={app}", self.installed())
         self.assertFalse(self.launcher().exists())
 
+    def test_new_ollama_uses_home_when_default_app_dir_is_read_only(self):
+        # Redirect only the system Applications path into the fixture.
+        import shlex
+        script = self.bundle / "install.sh"
+        script.write_text(script.read_text().replace('APP_DIR="/Applications"',
+                                                     "APP_DIR=" + shlex.quote(str(self.apps)), 1))
+        self.checksums()
+        home = self.root / "home"
+        home.mkdir()
+        self.environment["HOME"] = str(home)
+        self.apps.mkdir(mode=0o555)
+        self.addCleanup(self.apps.chmod, 0o755)
+        command = self.command("--no-docker", "--no-launch", "--no-app")
+        option = command.index("--app-dir")
+        del command[option:option + 2]
+        user_app = home / "Applications/Ollama.app"
+        self.run_command(command)
+        self.assertTrue(user_app.is_dir())
+        self.assertIn(f"OLLAMA_APP={user_app}", self.installed())
+        self.apps.chmod(0o755)
+        self.run_command(command)
+        self.assertIn(f"OLLAMA_APP={user_app}", self.installed())
+        self.assertFalse((self.apps / "Ollama.app").exists())
+
+    def test_unwritable_explicit_new_app_dir_fails_before_loading_docker(self):
+        self.apps.mkdir(mode=0o555)
+        self.addCleanup(self.apps.chmod, 0o755)
+        self.assertIn("cannot install Ollama", self.run_installer(success=False))
+        self.assert_not_started()
+
     def start_for_app(self, success=True):
         """What the app would show: the starter run as the app runs it."""
         status = self.root / "status.txt"
@@ -793,6 +824,7 @@ class WindowsInstallerTests(WindowsFixture, InstallerCases, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.environment["LOCALAPPDATA"] = str(self.root / "local app data")
+        self.environment["PROGRAMFILES"] = str(self.root / "program files")
         (self.root / "fake-ollama.exe").write_bytes(self.ollama_bytes)
 
     def command(self, *options):
@@ -868,6 +900,23 @@ class WindowsInstallerTests(WindowsFixture, InstallerCases, unittest.TestCase):
         self.settings["docker_down"] = True
         self.assertIn("Docker isn't running", self.run_installer(success=False))
         self.assert_not_started()
+
+    def test_install_and_relaunch_open_docker_in_either_location(self):
+        self.settings["docker_needs_open"] = True
+        for parent, relative in (("LOCALAPPDATA", "Programs/DockerDesktop"), ("PROGRAMFILES", "Docker/Docker")):
+            with self.subTest(parent=parent):
+                app = Path(self.environment[parent]) / relative / "Docker Desktop.exe"
+                app.parent.mkdir(parents=True)
+                app.touch()
+                marker = self.root / "docker-opened"
+                marker.unlink(missing_ok=True)
+                self.run_installer()
+                self.assertTrue(marker.exists())
+                marker.unlink()
+                self.run_command(self.start_command())
+                self.assertTrue(marker.exists())
+                self.assertTrue(any(call[0] == str(app) for call in self.calls("Start-Process")))
+                app.unlink()
 
     def test_windows_containers_are_rejected(self):
         self.settings["windows_containers"] = True

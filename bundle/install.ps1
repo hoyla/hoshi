@@ -280,11 +280,34 @@ try {
   if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') { $ARCH = 'arm64' }
 
   if ($DO_DOCKER) {
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-      Die 'docker was not found. Is Docker Desktop installed? If it was only just installed, open a new window and try again.'
+    # This helper runs before the platform-specific checksum pass. Check its
+    # own entry first, just as the Mac installer checks the Docker disk image.
+    $finder = Join-Path $HERE 'find-docker-desktop.ps1'
+    if ($DO_VERIFY) {
+      $expected = Select-String -LiteralPath (Join-Path $HERE 'SHA256SUMS') -Pattern '^([0-9a-f]{64})  \./find-docker-desktop\.ps1$'
+      if (-not $expected -or -not [System.IO.File]::Exists($finder) -or
+          (Get-FileHash -LiteralPath $finder -Algorithm SHA256).Hash -ne $expected.Matches[0].Groups[1].Value) {
+        Die 'checksum verification failed for find-docker-desktop.ps1. Copy the bundle again.'
+      }
     }
-    $info = Get-ToolOutput 'docker' @('info', '--format', '{{.OSType}}/{{.Architecture}}')
-    if ($info.Code -ne 0) { Die "Docker isn't running. Start Docker Desktop, wait until it says it is running, and re-run." }
+    $dockerApp = & $finder
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+      Die 'docker was not found. Have Docker Desktop installed and set up for Linux containers on this PC, then run install.cmd again.'
+    }
+    $infoArgs = @('info', '--format', '{{.OSType}}/{{.Architecture}}')
+    $info = Get-ToolOutput 'docker' $infoArgs
+    if ($info.Code -ne 0) {
+      if (-not $dockerApp) { Die "Docker isn't running. Open Docker Desktop from the Start menu and re-run install.cmd." }
+      Say 'Starting Docker Desktop'
+      Start-Process -FilePath $dockerApp
+      Note 'Waiting for Docker Desktop. If it shows its agreement, review it in the Docker window.'
+      for ($n = 0; $n -lt 150; $n++) {
+        $info = Get-ToolOutput 'docker' $infoArgs
+        if ($info.Code -eq 0) { break }
+        Start-Sleep -Seconds 2
+      }
+      if ($info.Code -ne 0) { Die "Docker isn't running yet. Check its window for a setup prompt, then run install.cmd again." }
+    }
     if ($info.Text -match '^windows/') {
       Die "Docker Desktop is set to Windows containers. Right-click the Docker whale in the system tray, choose 'Switch to Linux containers', and re-run."
     }
@@ -532,8 +555,8 @@ try {
     [void][System.IO.Directory]::CreateDirectory($PREFIX)
     # not $name: PowerShell names ignore case, so that is $NAME
     foreach ($file in @('translate.ps1', 'translate.cmd', 'languages.tsv', 'bundle.env', 'MANIFEST.txt', 'README.txt',
-        'Start Translation.cmd', 'start-translation.ps1')) {
-      # the last two are not in a bundle put together by an older build
+        'Start Translation.cmd', 'start-translation.ps1', 'find-docker-desktop.ps1')) {
+      # The launchers are absent from early bundles.
       if ($file -like '*start*' -and -not [System.IO.File]::Exists((Join-Path $HERE $file))) { continue }
       [System.IO.File]::Copy((Join-Path $HERE $file), (Join-Path $PREFIX $file), $true)
     }

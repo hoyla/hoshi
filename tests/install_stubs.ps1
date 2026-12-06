@@ -35,6 +35,9 @@ function docker {
   $global:LASTEXITCODE = 0
   $byId = ([string]$args[-1]).StartsWith('sha256:')
   if ($args[0] -eq 'info') {
+    if ((Test-Setting 'docker_needs_open') -and -not [System.IO.File]::Exists((Join-Path $testRoot 'docker-opened'))) {
+      $global:LASTEXITCODE = 1; return
+    }
     if (Test-Setting 'docker_down') { $global:LASTEXITCODE = 1; return }
     if (Test-Setting 'windows_containers') { 'windows/x86_64'; return }
     if (Test-Setting 'arm64') { 'linux/aarch64'; return }
@@ -101,6 +104,9 @@ function Start-Process {
   param([string]$FilePath, $ArgumentList, [switch]$PassThru)
   Write-TestCall 'Start-Process' (@($FilePath) + @($ArgumentList))
   $code = 0
+  if ($FilePath.EndsWith('Docker Desktop.exe')) {
+    [System.IO.File]::WriteAllText((Join-Path $testRoot 'docker-opened'), $FilePath)
+  }
   if (Test-Setting 'setup_fails') { $code = 1 }
   elseif ($FilePath.EndsWith('OllamaSetup.exe')) {
     $installed = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'

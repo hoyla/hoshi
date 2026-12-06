@@ -54,7 +54,6 @@ function Wait-Url([string]$Url, [int]$Tries, [int]$PauseSec) {
   return $false
 }
 
-$script:HaveDocker = [bool](Get-Command docker -ErrorAction SilentlyContinue)
 function Test-Docker {
   if (-not $script:HaveDocker) { return $false }
   return ((Get-ToolOutput 'docker' @('info', '--format', '{{.OSType}}')).Code -eq 0)
@@ -85,11 +84,13 @@ try {
   Say 'Starting offline translation'
 
   # Both apps are opened first and waited for afterwards, so they start together.
+  $dockerApp = $null
+  if ($wantDocker) { $dockerApp = & (Join-Path $HERE 'find-docker-desktop.ps1') }
+  $script:HaveDocker = [bool](Get-Command docker -ErrorAction SilentlyContinue)
   $dockerReady = $true
   if ($wantDocker -and -not (Test-Docker)) {
     $dockerReady = $false
-    $dockerApp = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-    if ([System.IO.File]::Exists($dockerApp)) {
+    if ($dockerApp) {
       Note 'opening Docker Desktop'
       try { Start-Process -FilePath $dockerApp } catch { Note "Windows couldn't open Docker Desktop" }
     } else {
