@@ -594,6 +594,7 @@ bundle/                copied into every bundle (each target gets its own script
   translate.cmd        command-line helper for Windows; runs translate.ps1,
   translate.ps1          installed to %USERPROFILE%\translation-tools
   languages.tsv        language codes and names for the TranslateGemma prompt
+  START HERE.txt       first install, sample translation and how to reopen Hoshi
   README.txt           user guide, both platforms
   test-files/          documents to try, installed beside the translate helper
 web/                   the web page: app.py, gemma.py, extract.py, check.py,
@@ -990,6 +991,12 @@ words each:
   `<!DOCTYPE ...>` into a line of visible text at the top of the translation.
   That left the translation a line longer than its source, so the Mac check
   could not line the two up and compared them as one paragraph
+
+**USB guide sample, tested 6 December 2026.** On a Mac with the engines
+already installed, Chrome opened the page built from this repository and
+translated the bundled `spanish.docx` from Spanish to English with
+TranslateGemma 12B. The downloaded text matched the saved file byte for
+byte, and the result reopened from Earlier translations after a page reload.
 
 ### Not yet done
 

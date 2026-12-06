@@ -9,10 +9,14 @@ HOSHI OFFLINE TRANSLATION
    Apple Silicon Mac    Install.command
    Windows PC           install.cmd
 
-   On a Mac, installing Docker Desktop for the first time needs an
-   administrator. On Windows, have Docker Desktop set up for Linux
-   containers before taking the PC offline. Setup starts Docker Desktop
-   if it is closed. Check its window if it asks you to accept an agreement.
+   If the installer for your computer is missing, ask whoever prepared
+   the drive for the matching bundle.
+
+   On a Mac, setup can install Docker Desktop if the drive includes it.
+   This needs an administrator. If the drive omits Docker Desktop, have
+   it installed before going offline. On Windows, have Docker Desktop
+   set up for Linux containers before going offline. Setup opens Docker
+   Desktop if it is closed. Check its window for any first-run prompt.
 
 2. Try a translation
 
