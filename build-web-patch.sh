@@ -25,7 +25,7 @@ done
 
 # Which version of these files the update is built from, as build-bundle.sh records it.
 SOURCE_COMMIT="$(git -C "$HERE" rev-parse --verify -q HEAD 2>/dev/null || echo unknown)"
-SOURCE_CHANGES="$(git -C "$HERE" status --porcelain -- "$HERE" 2>/dev/null | sed 's/^/    /')"
+SOURCE_CHANGES="$(git -C "$HERE" status --porcelain -- . ':(exclude)build-records/' 2>/dev/null | sed 's/^/    /')"
 if [ -n "$SOURCE_CHANGES" ] && [ "$ALLOW_DIRTY" = 0 ]; then
   die "these files differ from the last commit, so the update couldn't say what it was built from:
 $SOURCE_CHANGES

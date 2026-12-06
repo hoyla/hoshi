@@ -92,7 +92,8 @@ The Windows image is built and tested on the Mac as an Intel/AMD image under
 emulation, so Docker Desktop needs Rosetta turned on (Settings > General >
 Virtual Machine Options; it is by default). The script checks that too.
 
-The build stops if any file here differs from the last git commit, so that the
+The build stops if files here differ from the last git commit, apart from
+archived release records in `build-records/`, so that the
 commit it writes into the manifest is what the bundle was made from.
 `--allow-dirty` builds anyway, and the manifest then lists the changed files.
 
@@ -110,7 +111,7 @@ downloads. It:
 1. for the Mac target, downloads the pinned Docker Desktop for Apple Silicon
    and checks it against its pinned SHA-256, Gatekeeper, its code signature
    and the version number inside it (`--no-docker-desktop` leaves it out)
-2. for each target's processor type, pulls the pinned LibreTranslate image and
+2. for each target's processor type, pulls the selected LibreTranslate image tag and
    bakes every language model into it ([Dockerfile](Dockerfile)), then starts it
    with `--network none` and makes a test translation to prove it works offline
 3. downloads the pinned Ollama release for each target and checks each file
@@ -130,10 +131,35 @@ downloads. It:
 6. writes `MANIFEST.txt` (the commit of these scripts, versions, digests, test
    results, every language model's version) and `SHA256SUMS` for every file
 
-Re-running resumes an interrupted build. While a build runs, its folder holds
-`BUILD-NOT-FINISHED.txt` and no installer, guide, manifest or checksums, so
-that a build into a folder that already held a bundle can't be taken for a
-finished one.
+On a second build the same day, the builder gives the new package its own
+folder (`-2`, `-3`, and so on). Re-running on the same day resumes an
+unfinished default build with matching target, language, model and version
+options. To resume another day, pass its folder with
+`--out`. An explicit `--out` accepts an empty folder or an unfinished build.
+`BUILD-NOT-FINISHED.txt` stays in the folder until the checksum list has
+been written successfully.
+
+Before downloading, the builder lists older packages, stale cached installers,
+and the size of the evaluation directory. It estimates additional space for
+the bundle, cached downloads and temporary files on each filesystem. Allow
+extra for the growth of Docker's disk image on its host drive. Custom models
+and language subsets can require more than the estimate shown.
+
+On a terminal, answer **yes** to remove the listed items after a successful
+build. **Return** keeps them. `--prune-previous` and `--keep-previous` set
+that choice up front. If space is already short, removing anything before
+building takes a separate **yes**, even with `--prune-previous`. Those early
+removals still apply if the build later fails. With redirected stdin the
+builder prints individual cleanup commands and keeps everything, including
+when passed `--prune-previous`.
+
+Each removal first copies and checks the old bundle's `MANIFEST.txt`,
+`SHA256SUMS` and `bundle.env` in `build-records/`. In a Git checkout it stages
+those three files for a later commit. The builder keeps unfinished packages, packages with
+extra files, and installs in custom locations outside `dist/`. It reports
+Docker tags and evaluation storage for separate review. See the
+[evaluation guide](evaluation/README.md#local-disk-use) for what the latter holds.
+
 Options: `./build-bundle.sh --help`.
 A subset of languages is much smaller: `--langs en,ru,fr,zh,he,ar` is about 1 GB
 of models per image instead of 8.4 GB.
@@ -577,17 +603,35 @@ default; they run the script with that policy bypassed for the one run.
 
 ## Updating versions
 
-Versions are pinned at the top of [build-bundle.sh](build-bundle.sh). To move
-Ollama, set `OLLAMA_VERSION`, and set `OLLAMA_ZIP_SHA256` and
+Every connected build pulls the configured LibreTranslate image and
+TranslateGemma models. To check for newer tags, look them up on
+[Docker Hub](https://hub.docker.com/r/libretranslate/libretranslate/tags)
+and in [Ollama's TranslateGemma library](https://ollama.com/library/translategemma/tags).
+The builder does not check for newer tags automatically.
+
+- **LibreTranslate.** The default Docker image tag is `v1.9.6`. To build
+  with another release, pass `--lt-version TAG`. To make it the default for
+  future builds, change `LT_VERSION` in [build-bundle.sh](build-bundle.sh).
+- **TranslateGemma.** The builder runs `ollama pull` for `translategemma:12b`
+  and `translategemma:4b` by default. If the publisher updates a model under
+  the same tag, a fresh build can pick up the revised model. To select
+  different tags, pass a comma-separated list with `--model` or change
+  `MODELS` in the script. The first model in the list is the bundle default.
+
+To see what changed between two builds, compare their `MANIFEST.txt` files.
+The LibreTranslate section records the base image digest, and the Ollama
+section records the digest of each model. These identify the content even
+when the tag names stay the same. After cleanup, the older manifest is in
+`build-records/` under the old bundle's name.
+
+To update the Ollama runtime, set `OLLAMA_VERSION`, and set `OLLAMA_ZIP_SHA256` and
 `OLLAMA_SETUP_SHA256` from the digests shown for `Ollama-darwin.zip` and
-`OllamaSetup.exe` on the GitHub release page. To move LibreTranslate, set
-`LT_VERSION` to a tag on Docker Hub. To move Docker Desktop, set
-`DOCKER_DESKTOP_VERSION`, `DOCKER_DESKTOP_BUILD` and `DOCKER_DMG_SHA256`: the
+`OllamaSetup.exe` on the GitHub release page. To update Docker Desktop, set
+`DOCKER_DESKTOP_VERSION`, `DOCKER_DESKTOP_BUILD` and `DOCKER_DMG_SHA256`. The
 build number is the folder in the Apple Silicon download link on Docker's
 release notes (`desktop.docker.com/mac/main/arm64/BUILD/Docker.dmg`) and the
 checksum is in `checksums.txt` in that folder. The build checks the version
-inside the file against the first two. Rebuild; the new manifest records what
-changed.
+inside the file against the configured version and build number.
 
 ## Things to know
 
@@ -925,6 +969,11 @@ words each:
   could not line the two up and compared them as one paragraph
 
 ### Not yet done
+
+Build storage has been tested with temporary packages, a failed checksum pass,
+and a failed archive copy. A full-size rebuild under disk pressure and a
+direct build to a real exFAT drive, including Ollama's model pull, still need
+testing.
 
 The Windows items can't be done from a Mac.
 
