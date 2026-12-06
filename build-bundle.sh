@@ -42,6 +42,7 @@ MODELS="translategemma:12b,translategemma:4b"
 LANGS=""                    # LibreTranslate language codes; empty = all
 OUT=""
 WITH_DOCKER_DESKTOP=1       # carry Docker Desktop's installer for Macs that lack it
+CLEANUP_POLICY=ask
 ALLOW_DIRTY=0               # build from files that differ from the last commit
 SUPPORT=""                  # who to ask for help; the installers print it when they fail
 PULL_PORT=11535             # private port, so a running Ollama on 11434 is left alone
@@ -61,6 +62,9 @@ Usage: ./build-bundle.sh [options]
                        (default: all, about 8.4 GB per image)
   --model NAMES        Ollama model(s), comma-separated (default: $MODELS)
   --out DIR            Output folder (default: dist/translation-bundle-YYYYMMDD)
+  --prune-previous     Remove listed older bundles and stale installers after success.
+  --keep-previous      Keep them without prompting. With redirected stdin both
+                       flags only report cleanup commands.
   --lt-version TAG     LibreTranslate image tag (default: $LT_VERSION)
   --ollama-version TAG Ollama release tag (default: $OLLAMA_VERSION);
                        needs the sha256 option(s) below as well
@@ -111,6 +115,10 @@ while [ $# -gt 0 ]; do
     --ollama-sha256) OLLAMA_ZIP_SHA256="${2:?}"; OLLAMA_SHA_GIVEN=1; shift 2 ;;
     --ollama-setup-sha256) OLLAMA_SETUP_SHA256="${2:?}"; OLLAMA_SETUP_SHA_GIVEN=1; shift 2 ;;
     --no-docker-desktop) WITH_DOCKER_DESKTOP=0; shift ;;
+    --prune-previous|--keep-previous)
+      policy="${1#--}"; policy="${policy%-previous}"
+      [ "$CLEANUP_POLICY" = ask ] || [ "$CLEANUP_POLICY" = "$policy" ] || die "choose only one cleanup policy"
+      CLEANUP_POLICY="$policy"; shift ;;
     --allow-dirty) ALLOW_DIRTY=1; shift ;;
     --support) SUPPORT="${2:?}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -167,7 +175,7 @@ SOURCE_REPO=""
 SOURCE_CHANGES=""
 if SOURCE_COMMIT="$(git -C "$HERE" rev-parse HEAD 2>/dev/null)"; then
   SOURCE_REPO="$(git -C "$HERE" config --get remote.origin.url || true)"
-  SOURCE_CHANGES="$(git -C "$HERE" status --porcelain -- "$HERE" | sed 's/^/    /')"
+  SOURCE_CHANGES="$(git -C "$HERE" status --porcelain -- . ':(exclude)build-records/' | sed 's/^/    /')"
   if [ -n "$SOURCE_CHANGES" ] && [ "$ALLOW_DIRTY" = 0 ]; then
     die "these files differ from the last commit, so the manifest couldn't say what the bundle was built from:
 $SOURCE_CHANGES
@@ -177,16 +185,9 @@ else
   SOURCE_COMMIT=""
 fi
 
-[ -n "$OUT" ] || OUT="$HERE/dist/translation-bundle-$(date -u +%Y%m%d)"
-mkdir -p "$OUT"
-OUT="$(cd "$OUT" && pwd -P)"
-if [ -n "$(ls -A "$OUT")" ] && [ ! -f "$OUT/bundle.env" ]; then
-  die "$OUT is not empty and is not a bundle folder; choose another --out"
-fi
-mkdir -p "$OUT/docker" "$OUT/ollama/models"
 CACHE="$HERE/.cache"
 mkdir -p "$CACHE"
-
+exec 9>>"$CACHE/build.lock"
 WORK="$(mktemp -d)"
 SERVE_PID=""
 SELFTEST_CONTAINER=""
@@ -199,6 +200,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+python3 "$HERE/build_storage.py" prepare "$WORK" "$OUT" "$TARGETS" "$MODELS" "$LANGS" \
+  "$WITH_DOCKER_DESKTOP" "$LT_VERSION" "$DOCKER_DESKTOP_BUILD" "$OLLAMA_VERSION" "$CLEANUP_POLICY"
+OUT="$(cat "$WORK/output")"
+
 # Build from a copy of the scripts taken now, so the bundle matches the commit
 # read above even if the checkout changes during the hour the build can take.
 SRC="$WORK/src"
@@ -208,24 +213,23 @@ cp -R "$HERE/bundle" "$HERE/web" "$HERE/Dockerfile" "$HERE/LICENSE" "$HERE/NOTIC
 
 BUILT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-# Mark the folder as a bundle straight away so an interrupted build can resume.
-printf 'BUNDLE_BUILT_UTC=%s\n' "$BUILT_UTC" > "$OUT/bundle.env"
-
-# A folder that already holds a bundle would keep that bundle's installers,
-# guide, manifest and checksums until the last step replaces them, describing
-# files this build has since changed. Take them out now and say why.
-rm -f "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS" "$OUT/README.txt" "$OUT/languages.tsv" \
-  "$OUT/LICENSE.txt" "$OUT/NOTICE.txt" "$OUT"/install.* "$OUT"/install-web.* "$OUT"/translate.* \
-  "$OUT/Install.command" "$OUT/Start Translation.command" "$OUT/Start Translation.cmd" \
-  "$OUT/start-translation.ps1" "$OUT/Hoshi Offline Translation.applescript"
-rm -rf "$OUT/test-files" "$OUT/licences" "$OUT/web" "$OUT/icons"
-mkdir "$OUT/licences"
 UNFINISHED="$OUT/BUILD-NOT-FINISHED.txt"
 cat > "$UNFINISHED" <<EOF
 A build into this folder started at $BUILT_UTC and has not finished.
 Don't copy this folder or install from it. Run build-bundle.sh again to
 finish it; this file goes when the bundle is complete.
 EOF
+cat "$WORK/profile" >> "$UNFINISHED"
+
+printf 'BUNDLE_BUILT_UTC=%s\n' "$BUILT_UTC" > "$OUT/bundle.env"
+mkdir -p "$OUT/docker" "$OUT/ollama/models"
+# A resumed build can have an incomplete set of scripts from an earlier attempt.
+rm -f "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS" "$OUT/README.txt" "$OUT/languages.tsv" \
+  "$OUT/LICENSE.txt" "$OUT/NOTICE.txt" "$OUT"/install.* "$OUT"/install-web.* "$OUT"/translate.* \
+  "$OUT/Install.command" "$OUT/Start Translation.command" "$OUT/Start Translation.cmd" \
+  "$OUT/start-translation.ps1" "$OUT/Hoshi Offline Translation.applescript"
+rm -rf "$OUT/test-files" "$OUT/licences" "$OUT/web" "$OUT/icons"
+mkdir "$OUT/licences"
 
 # ------------------------------------------------------------ Docker Desktop
 # Only for Macs: install.sh installs it on one that has no Docker. Windows
@@ -702,12 +706,7 @@ assemble_web "$SRC" "$OUT" "built $BUILT_UTC from commit ${SOURCE_COMMIT:-unknow
   sed 's/^/    /' "$WORK/model-licences.txt"
 } > "$OUT/MANIFEST.txt"
 
-rm -f "$UNFINISHED"
-(
-  cd "$OUT"
-  find . -type f ! -name SHA256SUMS ! -name .DS_Store ! -name '._*' -print0 \
-    | LC_ALL=C sort -z | xargs -0 shasum -a 256 > SHA256SUMS
-)
+python3 "$HERE/build_storage.py" finish "$WORK"
 
 say "Bundle ready: $OUT ($(du -sh "$OUT" | awk '{print $1}'))"
 cat <<EOF
@@ -731,3 +730,13 @@ for f in "$OUT"/docker/*.tar "$OUT/docker/Docker.dmg" "$OUT/ollama/Ollama-darwin
     *) printf '\nnote: %s is left over from an earlier build and no installer in this bundle uses it; delete it to save space, then re-run to refresh the checksums.\n' "${f#"$OUT"/}" ;;
   esac
 done
+
+# Removing an old image tag is a separate decision from cleaning up bundles.
+OLD_TAGS="$(docker image ls --format '{{.Repository}}:{{.Tag}}' libretranslate-offline 2>/dev/null || true)"
+while IFS= read -r image; do
+  case "$image" in
+    "libretranslate-offline:$LT_VERSION"|"libretranslate-offline:$LT_VERSION-arm64"|"libretranslate-offline:$LT_VERSION-amd64") ;;
+    libretranslate-offline:*) printf 'Earlier image tag. To remove it: docker image rm %q\n' "$image" ;;
+  esac
+done <<< "$OLD_TAGS"
+[ -z "$OLD_TAGS" ] || echo "Tags sharing an image ID keep its data until the last reference is removed."

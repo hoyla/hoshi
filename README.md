@@ -92,7 +92,8 @@ The Windows image is built and tested on the Mac as an Intel/AMD image under
 emulation, so Docker Desktop needs Rosetta turned on (Settings > General >
 Virtual Machine Options; it is by default). The script checks that too.
 
-The build stops if any file here differs from the last git commit, so that the
+The build stops if files here differ from the last git commit, apart from
+archived release records in `build-records/`, so that the
 commit it writes into the manifest is what the bundle was made from.
 `--allow-dirty` builds anyway, and the manifest then lists the changed files.
 
@@ -130,10 +131,35 @@ downloads. It:
 6. writes `MANIFEST.txt` (the commit of these scripts, versions, digests, test
    results, every language model's version) and `SHA256SUMS` for every file
 
-Re-running resumes an interrupted build. While a build runs, its folder holds
-`BUILD-NOT-FINISHED.txt` and no installer, guide, manifest or checksums, so
-that a build into a folder that already held a bundle can't be taken for a
-finished one.
+On a second build the same day, the builder gives the new package its own
+folder (`-2`, `-3`, and so on). Re-running on the same day resumes an
+unfinished default build with matching target, language, model and version
+options. To resume another day, pass its folder with
+`--out`. An explicit `--out` accepts an empty folder or an unfinished build.
+`BUILD-NOT-FINISHED.txt` stays in the folder until the checksum list has
+been written successfully.
+
+Before downloading, the builder lists older packages, stale cached installers,
+and the size of the evaluation directory. It estimates additional space for
+the bundle, cached downloads and temporary files on each filesystem. Allow
+extra for the growth of Docker's disk image on its host drive. Custom models
+and language subsets can require more than the estimate shown.
+
+On a terminal, answer **yes** to remove the listed items after a successful
+build. **Return** keeps them. `--prune-previous` and `--keep-previous` set
+that choice up front. If space is already short, removing anything before
+building takes a separate **yes**, even with `--prune-previous`. Those early
+removals still apply if the build later fails. With redirected stdin the
+builder prints individual cleanup commands and keeps everything, including
+when passed `--prune-previous`.
+
+Each removal first copies and checks the old bundle's `MANIFEST.txt`,
+`SHA256SUMS` and `bundle.env` in `build-records/`. In a Git checkout it stages
+those three files for a later commit. The builder keeps unfinished packages, packages with
+extra files, and installs in custom locations outside `dist/`. It reports
+Docker tags and evaluation storage for separate review. See the
+[evaluation guide](evaluation/README.md#local-disk-use) for what the latter holds.
+
 Options: `./build-bundle.sh --help`.
 A subset of languages is much smaller: `--langs en,ru,fr,zh,he,ar` is about 1 GB
 of models per image instead of 8.4 GB.
@@ -925,6 +951,11 @@ words each:
   could not line the two up and compared them as one paragraph
 
 ### Not yet done
+
+Build storage has been tested with temporary packages, a failed checksum pass,
+and a failed archive copy. A full-size rebuild under disk pressure and a
+direct build to a real exFAT drive, including Ollama's model pull, still need
+testing.
 
 The Windows items can't be done from a Mac.
 

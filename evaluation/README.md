@@ -107,3 +107,13 @@ For each pair, note which output is better (or a tie), any material omissions,
 negation, number or name errors, and the reviewer's notes. The automatic report
 does not fill these fields or count them as human findings. Keep a completed
 sheet separately rather than replacing the exported blank worksheet.
+
+## Local disk use
+
+The builder reports the size of `.cache/evaluation/`. Run
+`du -sh .cache/evaluation/*` to see which items use the space. The virtual
+environment and pip cache can be recreated. If you set up an evaluation-only
+Ollama model store here, you can remove that store after stopping its Ollama
+process. Keep run directories whose raw translations, logs or original
+provenance you want to retain. The portable reports live in
+`evaluation/results/`.
