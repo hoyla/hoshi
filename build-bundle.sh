@@ -200,7 +200,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-python3 "$HERE/build_storage.py" prepare "$WORK" "$OUT" "$TARGETS" "$MODELS" "$LANGS" \
+cp "$HERE/build_storage.py" "$WORK/build_storage.py"
+python3 "$WORK/build_storage.py" prepare "$HERE" "$WORK" "$OUT" "$TARGETS" "$MODELS" "$LANGS" \
   "$WITH_DOCKER_DESKTOP" "$LT_VERSION" "$DOCKER_DESKTOP_BUILD" "$OLLAMA_VERSION" "$CLEANUP_POLICY"
 OUT="$(cat "$WORK/output")"
 
@@ -706,7 +707,7 @@ assemble_web "$SRC" "$OUT" "built $BUILT_UTC from commit ${SOURCE_COMMIT:-unknow
   sed 's/^/    /' "$WORK/model-licences.txt"
 } > "$OUT/MANIFEST.txt"
 
-python3 "$HERE/build_storage.py" finish "$WORK"
+python3 "$WORK/build_storage.py" finish "$HERE" "$WORK"
 
 say "Bundle ready: $OUT ($(du -sh "$OUT" | awk '{print $1}'))"
 cat <<EOF

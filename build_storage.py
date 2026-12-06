@@ -12,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parent
 RECORDS = ("MANIFEST.txt", "bundle.env", "SHA256SUMS")
 MARKER = "BUILD-NOT-FINISHED.txt"
 INSTALLER = re.compile(r"Docker-\d+-arm64\.dmg|Ollama-darwin-v?\d[\w.-]*\.zip|OllamaSetup-v?\d[\w.-]*\.exe")
@@ -201,11 +200,10 @@ def reusable_model_bytes(store, name, tag):
     return present
 
 
-def estimates(args, out, current):
+def estimates(args, out, current, cache):
     """Estimated additional host writes. Docker separately measures its VM capacity."""
     mac = "mac" in args.targets.split(",")
     windows = "windows" in args.targets.split(",")
-    cache = ROOT / ".cache"
     downloads = {current["mac"]: 0.23}
     output = 0.23 if mac else 0
     if mac and args.desktop == "1":
@@ -254,22 +252,22 @@ def yes(prompt):
         return False
 
 
-def prepare(args):
+def prepare(root, args):
     today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d")
     profile = "Build options: " + json.dumps([args.targets, args.models, args.langs, args.desktop,
                                               args.lt_version, args.docker_build, args.ollama])
-    out = output_folder(ROOT, args.out, today, profile)
+    out = output_folder(root, args.out, today, profile)
     current = {"docker": f"Docker-{args.docker_build}-arm64.dmg",
                "mac": f"Ollama-darwin-{args.ollama}.zip", "windows": f"OllamaSetup-{args.ollama}.exe"}
     print("Earlier builds and cached installers eligible for removal:")
-    candidates = inventory(ROOT, out, current.values())
+    candidates = inventory(root, out, current.values())
     if not candidates:
         print("  None")
-    evaluation = ROOT / ".cache/evaluation"
+    evaluation = root / ".cache/evaluation"
     if evaluation.is_dir():
         print(f"Evaluation files in {evaluation}: {gib(disk_size(evaluation))} (kept)")
     print("Estimated space for this build, grouped by filesystem:")
-    budgets = estimates(args, out, current)
+    budgets = estimates(args, out, current, root / ".cache")
     short = shortages(budgets)
     print("Allow additional space wherever Docker stores its disk image. A new all-language image"
           " needs about 12 GB in Docker's older store or 30 GB in its containerd store per architecture."
@@ -278,7 +276,7 @@ def prepare(args):
     interactive = sys.stdin.isatty()
     if not interactive:
         for p, token in entries:
-            print("Manual removal: " + shlex.join(["python3", str(Path(__file__).resolve()), "remove", p, token]))
+            print("Manual removal: " + shlex.join(["python3", str(root / "build_storage.py"), "remove", p, token]))
     if short:
         early = [(p, token) for p, token, _ in candidates if Path(p).stat().st_dev in short]
         for p, _, size in candidates:
@@ -292,7 +290,7 @@ def prepare(args):
             print(f"  {path}")
         if not yes("Remove these NOW, even if the build fails?"):
             raise ValueError("insufficient estimated free space to proceed")
-        remove(ROOT, early)
+        remove(root, early)
         entries = [entry for entry in entries if entry not in early]
         if shortages(budgets):
             raise ValueError("still insufficient free space after cleanup")
@@ -312,6 +310,10 @@ def raise_error(error):
 
 def publish_checksums(out):
     # Keep the marker through the atomic rename. A stopped hash pass can resume.
+    for name in (MARKER, "bundle.env", "MANIFEST.txt"):
+        record = out / name
+        if not record.is_file() or record.is_symlink():
+            raise ValueError(f"cannot complete {out}: missing build record {name}")
     temporary = out / "SHA256SUMS.tmp"
     names = []
     for folder, _, files in os.walk(out, onerror=raise_error):
@@ -332,11 +334,11 @@ def publish_checksums(out):
     (out / MARKER).unlink()
 
 
-def finish(work):
+def finish(root, work):
     out = Path((work / "output").read_text())
     publish_checksums(out)
     try:
-        remove(ROOT, json.loads((work / "prune.json").read_text()))
+        remove(root, json.loads((work / "prune.json").read_text()))
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         raise ValueError(f"bundle is ready at {out}, but cleanup stopped: {exc}") from exc
 
@@ -354,23 +356,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     plan = commands.add_parser("prepare")
+    plan.add_argument("root", type=Path)
     plan.add_argument("work", type=Path)
     for name in ("out", "targets", "models", "langs", "desktop", "lt_version", "docker_build", "ollama", "policy"):
         plan.add_argument(name)
-    commands.add_parser("finish").add_argument("work", type=Path)
+    done = commands.add_parser("finish")
+    done.add_argument("root", type=Path)
+    done.add_argument("work", type=Path)
     manual = commands.add_parser("remove")
     manual.add_argument("path")
     manual.add_argument("token")
     args = parser.parse_args()
     if args.command == "prepare":
         lock(9)
-        prepare(args)
+        prepare(args.root, args)
     elif args.command == "finish":
-        finish(args.work)
+        finish(args.root, args.work)
     else:
-        with (ROOT / ".cache/build.lock").open("a") as handle:
+        root = Path(__file__).resolve().parent
+        with (root / ".cache/build.lock").open("a") as handle:
             lock(handle)
-            remove(ROOT, [(args.path, args.token)])
+            remove(root, [(args.path, args.token)])
 
 
 if __name__ == "__main__":

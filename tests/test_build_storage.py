@@ -28,9 +28,6 @@ class BuildStorageTests(unittest.TestCase):
         self.day = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d")
         self.args = SimpleNamespace(work=self.work, out="", targets="mac", models="translategemma:12b",
                                     langs="", desktop="1", lt_version="v1", docker_build="123", ollama="v3", policy="ask")
-        root = patch.object(storage, "ROOT", self.root)
-        root.start()
-        self.addCleanup(root.stop)
         # No dependence on the real machine having 23 GB available.
         usage = patch.object(shutil, "disk_usage", return_value=SimpleNamespace(free=100 * storage.GB))
         self.free = usage.start()
@@ -54,7 +51,7 @@ class BuildStorageTests(unittest.TestCase):
 
     def plan(self, tty=True, answer=False):
         with patch.object(sys.stdin, "isatty", return_value=tty), patch.object(storage, "yes", return_value=answer) as yes:
-            storage.prepare(self.args)
+            storage.prepare(self.root, self.args)
         return yes
 
     def output(self):
@@ -73,14 +70,19 @@ class BuildStorageTests(unittest.TestCase):
         self.assertTrue(stale.exists())
         self.assertTrue(previous.is_dir())
         self.generated(out)
+        (out / "MANIFEST.txt").unlink()
+        with self.assertRaisesRegex(ValueError, "missing build record"):
+            storage.finish(self.root, self.work)
+        self.assertTrue(previous.exists())
+        self.generated(out)
         self.assertEqual(storage.output_folder(self.root, None, self.day), out)
         with patch("subprocess.run", side_effect=subprocess.CalledProcessError(1, "shasum")):
             with self.assertRaises(subprocess.CalledProcessError):
-                storage.finish(self.work)
+                storage.finish(self.root, self.work)
         self.assertTrue((out / storage.MARKER).is_file())
         self.assertFalse((out / "SHA256SUMS").exists())
         self.assertTrue(previous.is_dir())
-        storage.finish(self.work)
+        storage.finish(self.root, self.work)
         subprocess.run(["shasum", "-a", "256", "--quiet", "-c", "SHA256SUMS"], cwd=out, check=True)
         self.assertFalse(previous.exists())
         self.assertFalse(stale.exists())
@@ -114,7 +116,7 @@ class BuildStorageTests(unittest.TestCase):
         self.assertIn("Manual removal:", self.stdout.getvalue())
         self.assertEqual(json.loads((self.work / "prune.json").read_text()), [])
         self.generated(self.output())
-        storage.finish(self.work)
+        storage.finish(self.root, self.work)
         self.assertTrue(old.exists())
 
     def test_only_remove_recognized_and_unchanged_items(self):
@@ -126,7 +128,7 @@ class BuildStorageTests(unittest.TestCase):
         self.generated(self.output())
         (old / "extra-notes").touch()
         with self.assertRaisesRegex(ValueError, "inventory"):
-            storage.finish(self.work)
+            storage.finish(self.root, self.work)
         self.assertTrue((old / "extra-notes").is_file())
 
     def test_only_archived_records_enter_git(self):
@@ -134,7 +136,7 @@ class BuildStorageTests(unittest.TestCase):
         old = self.bundle()
         self.plan(answer=True)
         self.generated(self.output())
-        storage.finish(self.work)
+        storage.finish(self.root, self.work)
         tracked = subprocess.check_output(["git", "ls-files"], cwd=self.root, text=True).splitlines()
         self.assertEqual(set(tracked), {f"build-records/{old.name}/{name}" for name in storage.RECORDS})
         status = subprocess.check_output(["git", "status", "--porcelain", "--", "build-records",
@@ -148,7 +150,7 @@ class BuildStorageTests(unittest.TestCase):
         self.generated(self.output())
         with patch.object(shutil, "copyfile", side_effect=OSError("disk full")):
             with self.assertRaisesRegex(ValueError, "disk full"):
-                storage.finish(self.work)
+                storage.finish(self.root, self.work)
         self.assertTrue(old.exists())
         self.assertFalse((self.root / "build-records" / old.name).exists())
 
