@@ -41,6 +41,7 @@ jobs:
           bash build-web-patch.sh --out "$RUNNER_TEMP/translation-web"
           cd "$RUNNER_TEMP/translation-web"
           shasum -a 256 --quiet -c SHA256SUMS
+          "./Update Translation Page.command" --help
 
   windows:
     name: Windows installers and helpers (${{ matrix.runtime }})

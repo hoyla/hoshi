@@ -42,6 +42,8 @@ mkdir -p "$OUT"
 
 . "$HERE/web/assemble.sh"
 assemble_web "$HERE" "$OUT" "built $BUILT from commit $SOURCE_COMMIT${SOURCE_CHANGES:+ plus uncommitted changes}" "mac,windows"
+cp "$HERE/bundle/Update Translation Page.command" "$OUT/"
+chmod +x "$OUT/Update Translation Page.command"
 cp "$HERE/LICENSE" "$OUT/LICENSE.txt"
 cp "$HERE/NOTICE" "$OUT/NOTICE.txt"
 
@@ -56,20 +58,22 @@ because it uses the LibreTranslate image and the TranslateGemma models the
 computer already has. Nothing here changes those, the translate helper, or
 any translation.
 
-TO INSTALL ON A MAC
-  1. Copy this whole folder to the Mac.
-  2. Make sure Docker Desktop and Ollama are running.
-  3. Open Terminal, type   cd   and a space, drag this folder onto the
-     Terminal window, press Return. Then run:
+TO UPDATE THE PAGE
+  1. On the computer with Hoshi installed, open Docker Desktop and Ollama.
+  2. Open this update folder on the USB drive. Double-click the file for
+     your computer and keep the drive connected while the update runs.
 
-         bash install-web.sh
+       Mac       Update Translation Page.command
+       Windows   install-web.cmd
 
-TO INSTALL ON WINDOWS
-  1. Copy this whole folder to the PC.
-  2. Make sure Docker Desktop and Ollama are running.
-  3. Double-click   install-web.cmd
+  3. When the installer says "==> Done", the updated page opens in your
+     browser. Earlier translations are available there. You can now eject
+     the drive. If setup stops, read the message in the installer window.
 
-  Either ends with "==> Done" and opens the page: http://127.0.0.1:5080
+  If Hoshi uses custom settings, run bash install-web.sh on Mac or
+  install-web.cmd on Windows with the existing values. Use --prefix for
+  the install folder, --folder for translations, --port for the page port
+  and --name for its container. Use --help for the full list.
 
 USING IT
   Choose a document or paste text, choose TranslateGemma or LibreTranslate,
