@@ -162,5 +162,8 @@ public sealed class HoshiTestRequests : IWebRequestCreate {
 '@
 $null = [System.Net.WebRequest]::RegisterPrefix('http://127.0.0.1', (New-Object HoshiTestRequests))
 [string[]]$installerArguments = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($ArgumentsFile))
+# Windows sets ProgramFiles for a new process according to its architecture.
+# Apply the fixture location inside the PowerShell process that runs the installer.
+if ($env:HOSHI_TEST_PROGRAM_FILES) { $env:ProgramFiles = $env:HOSHI_TEST_PROGRAM_FILES }
 & $Installer @installerArguments
 exit $LASTEXITCODE

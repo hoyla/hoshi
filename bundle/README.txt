@@ -167,8 +167,8 @@ If double-clicking does not work, or you want the options
     etc).
 
 A newer translation page may reach you later as a small folder of its own.
-Its README.txt says how to install it; it replaces the page and changes
-nothing else.
+Open its README.txt. In new updates, double-click "Update Translation
+Page.command" from that folder on the drive. Your translations stay available.
 
 
 INSTALLING ON WINDOWS

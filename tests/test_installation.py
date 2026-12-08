@@ -57,7 +57,8 @@ class BundleFixture:
             if name.upper() == "PSMODULEPATH":
                 del self.environment[name]
         for name in ("install.sh", "install.ps1", "install.cmd", "install-web.sh", "install-web.ps1",
-                     "install-web.cmd", "languages.tsv", "Install.command", "Start Translation.command",
+                     "install-web.cmd", "Update Translation Page.command", "languages.tsv",
+                     "Install.command", "Start Translation.command",
                      "Start Translation.cmd", "start-translation.ps1", "find-docker-desktop.ps1", "Hoshi Offline Translation.applescript",
                      "icons/hoshi.icns", "icons/hoshi.ico"):
             data = (ROOT / "bundle" / name).read_bytes()
@@ -824,7 +825,7 @@ class WindowsInstallerTests(WindowsFixture, InstallerCases, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.environment["LOCALAPPDATA"] = str(self.root / "local app data")
-        self.environment["PROGRAMFILES"] = str(self.root / "program files")
+        self.environment["HOSHI_TEST_PROGRAM_FILES"] = str(self.root / "program files")
         (self.root / "fake-ollama.exe").write_bytes(self.ollama_bytes)
 
     def command(self, *options):
@@ -901,22 +902,24 @@ class WindowsInstallerTests(WindowsFixture, InstallerCases, unittest.TestCase):
         self.assertIn("Docker isn't running", self.run_installer(success=False))
         self.assert_not_started()
 
-    def test_install_and_relaunch_open_docker_in_either_location(self):
+    def check_install_and_relaunch_open_docker(self, app):
         self.settings["docker_needs_open"] = True
-        for parent, relative in (("LOCALAPPDATA", "Programs/DockerDesktop"), ("PROGRAMFILES", "Docker/Docker")):
-            with self.subTest(parent=parent):
-                app = Path(self.environment[parent]) / relative / "Docker Desktop.exe"
-                app.parent.mkdir(parents=True)
-                app.touch()
-                marker = self.root / "docker-opened"
-                marker.unlink(missing_ok=True)
-                self.run_installer()
-                self.assertTrue(marker.exists())
-                marker.unlink()
-                self.run_command(self.start_command())
-                self.assertTrue(marker.exists())
-                self.assertTrue(any(call[0] == str(app) for call in self.calls("Start-Process")))
-                app.unlink()
+        app.parent.mkdir(parents=True)
+        app.touch()
+        marker = self.root / "docker-opened"
+        self.run_installer()
+        self.assertTrue(os.path.samefile(marker.read_text(encoding="utf-8"), app))
+        marker.unlink()
+        self.run_command(self.start_command())
+        self.assertTrue(os.path.samefile(marker.read_text(encoding="utf-8"), app))
+
+    def test_install_and_relaunch_open_per_user_docker(self):
+        self.check_install_and_relaunch_open_docker(
+            Path(self.environment["LOCALAPPDATA"]) / "Programs/DockerDesktop/Docker Desktop.exe")
+
+    def test_install_and_relaunch_open_all_users_docker(self):
+        self.check_install_and_relaunch_open_docker(
+            Path(self.environment["HOSHI_TEST_PROGRAM_FILES"]) / "Docker/Docker/Docker Desktop.exe")
 
     def test_windows_containers_are_rejected(self):
         self.settings["windows_containers"] = True
@@ -1043,7 +1046,7 @@ class WebInstallerTests(WebInstallerCases, MacFixture, unittest.TestCase):
     host_os = "mac"
 
     def command(self, *options):
-        return ["/bin/bash", str(self.bundle / "install-web.sh"), "--prefix", str(self.prefix),
+        return ["/bin/bash", str(self.bundle / "Update Translation Page.command"), "--prefix", str(self.prefix),
                 "--port", self.port, "--name", "test-web", "--no-open", *options]
 
 

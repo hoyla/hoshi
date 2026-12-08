@@ -335,9 +335,11 @@ only the installer that starts it differs.
   an existing file as the page relies on.
 - **It can be replaced without copying a bundle again.**
   `./build-web-patch.sh` builds `dist/translation-web-DATE-TIME/`, about
-  200 KB, and `bash install-web.sh` in that folder (on Windows,
-  `install-web.cmd`) replaces the page on a computer where a bundle is
-  installed. Both builders lay the page out with
+  200 KB. On a computer with Hoshi installed, open Docker Desktop and
+  Ollama, then double-click **Update Translation Page.command** on Mac or
+  **install-web.cmd** on Windows, directly from the update folder on the
+  drive. The browser opens the updated page with earlier translations
+  available. Both builders lay the page out with
   [web/assemble.sh](web/assemble.sh), so an update and a bundle built from
   the same commit carry the same files.
 - **Where an installer starts the page, LibreTranslate's own is turned off.**
@@ -1019,6 +1021,9 @@ Build storage has been tested with temporary packages, a failed checksum pass,
 and a failed archive copy. A full-size rebuild under disk pressure and a
 direct build to a real exFAT drive, including Ollama's model pull, still need
 testing.
+
+The Mac page updater still needs a Finder double-click from a physical
+exFAT drive on a disconnected Mac.
 
 The hands-on USB handoff still needs a first-time user on a disconnected
 Apple Silicon Mac and Windows PC. Test installation from the drive, the
